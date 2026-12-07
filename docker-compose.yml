@@ -1,0 +1,83 @@
+services:
+  web:
+    build: .
+    command: ["python", "-m", "services.web"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      PORT: "8080"
+      IDP_URL: "http://idp:8081"
+      INTERNAL_API_URL: "http://internal-api:8082"
+      EGRESS_PROXY_URL: "http://egress-proxy:8888"
+      LOG_FILE: "/logs/events.jsonl"
+      JWT_SECRET: "${JWT_SECRET:-dev-lab-secret-change-me}"
+    volumes:
+      - ./logs:/logs
+    networks:
+      - edge_net
+      - internal_net
+    depends_on:
+      - idp
+      - internal-api
+      - egress-proxy
+
+  idp:
+    build: .
+    command: ["python", "-m", "services.idp"]
+    ports:
+      - "127.0.0.1:18081:8081"
+    environment:
+      PORT: "8081"
+      LOG_FILE: "/logs/events.jsonl"
+      JWT_SECRET: "${JWT_SECRET:-dev-lab-secret-change-me}"
+    volumes:
+      - ./logs:/logs
+    networks:
+      - edge_net
+
+  internal-api:
+    build: .
+    command: ["python", "-m", "services.internal_api"]
+    environment:
+      PORT: "8082"
+      DB_PATH: "/data/internal.db"
+      LOG_FILE: "/logs/events.jsonl"
+    volumes:
+      - ./logs:/logs
+      - internal_data:/data
+    networks:
+      - internal_net
+
+  egress-proxy:
+    build: .
+    command: ["python", "-m", "services.egress_proxy"]
+    environment:
+      PORT: "8888"
+      LOG_FILE: "/logs/events.jsonl"
+    volumes:
+      - ./logs:/logs
+    networks:
+      - edge_net
+
+  runtime-watcher:
+    build: .
+    command: ["python", "-m", "services.runtime_watcher"]
+    pid: "service:web"
+    environment:
+      LOG_FILE: "/logs/events.jsonl"
+      PROC_ROOT: "/proc"
+      TMP_ROOT: "/tmp"
+    volumes:
+      - ./logs:/logs
+    depends_on:
+      - web
+
+networks:
+  edge_net:
+    driver: bridge
+  internal_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  internal_data:

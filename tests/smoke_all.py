@@ -1,0 +1,131 @@
+import base64
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("ATTCK_BASE_URL", "http://127.0.0.1:8080")
+ADMIN_PASS = os.environ.get("ADMIN_PASS", "admin-lab-password")
+
+
+def req(path: str, method: str = "GET", body: dict | None = None, token: str | None = None, headers: dict | None = None):
+    h = dict(headers or {})
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        h["Content-Type"] = "application/json"
+    if token:
+        h["Authorization"] = f"Bearer {token}"
+    r = urllib.request.Request(f"{BASE}{path}", data=data, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=10) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, (raw if "text/html" in resp.headers.get("Content-Type", "") else json.loads(raw))
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode("utf-8"))
+
+
+def _synth_sel(sel: object) -> dict:
+    if isinstance(sel, list):
+        for item in sel:
+            if isinstance(item, dict):
+                return _synth_sel(item)
+        return {}
+    if not isinstance(sel, dict):
+        return {}
+    ev = {}
+    for k, v in sel.items():
+        parts = str(k).split("|")
+        field = parts[0]
+        mods = [m.lower() for m in parts[1:]]
+        vals = v if isinstance(v, list) else [v]
+        if "re" in mods:
+            continue
+        if "cidr" in mods:
+            ev[field] = str(vals[0]).split("/")[0]
+        elif "base64" in mods or "base64offset" in mods:
+            ev[field] = base64.b64encode(str(vals[0]).encode("utf-8")).decode("ascii")
+        elif "all" in mods:
+            ev[field] = " ".join(str(x) for x in vals)
+        else:
+            ev[field] = str(vals[0])
+    return ev
+
+
+def main() -> None:
+    st, html = req("/", headers={"Accept": "text/html"})
+    assert st == 200 and "tickClock" in html
+    assert req("/directory")[0] == 200
+    assert req("/admin")[0] == 401
+
+    for _ in range(6):
+        req("/login", "POST", {"username": "probe", "password": "wrong"})
+
+    st, admin = req("/login", "POST", {"username": "admin", "password": ADMIN_PASS})
+    assert st == 200
+    tok = admin["access_token"]
+
+    assert req("/api/export", token=tok)[0] == 200
+    assert req("/api/webhook", "POST", {"url": "http://example.invalid/smoke"}, token=tok)[0] == 200
+    assert req("/api/keys", "POST", token=tok)[0] == 201
+    assert req("/api/audit/clear", "POST", token=tok)[0] == 403
+    assert req("/api/unlock", "POST", {"username": "probe"}, token=tok)[0] == 200
+
+    # Trigger container runtime telemetry inside web (if Docker CLI is available)
+    try:
+        subprocess.run(
+            ["docker", "compose", "exec", "-T", "web", "sh", "-c", "cat /etc/passwd >/dev/null; sleep 0.15"],
+            check=False,
+            capture_output=True,
+            timeout=10,
+        )
+    except OSError:
+        pass
+
+    rules_path = os.path.join(os.path.dirname(__file__), "..", "services", "cybercore_rules.json")
+    rules = json.load(open(rules_path, encoding="utf-8"))
+    samples = []
+    seen = set()
+    for r in rules:
+        if r["technique"] in seen:
+            continue
+        cond = r.get("condition", "")
+        pos = cond.split(" and not ", 1)[0].strip() if " and not " in cond else cond
+        ev = {}
+        for sname, sel in r["selections"].items():
+            if sname in pos or "1 of" in pos or "all of" in pos or not cond:
+                ev.update(_synth_sel(sel))
+                if "1 of" in pos:
+                    break
+        if ev:
+            seen.add(r["technique"])
+            ev["src_ip"] = "198.51.100.77"
+            samples.append(ev)
+
+    matched = 0
+    for i in range(0, len(samples), 50):
+        matched += req("/api/ingest", "POST", {"events": samples[i : i + 50]}, token=tok)[1]["matched"]
+
+    rep = req("/report", token=tok)[1]
+    alerts = req("/alerts", token=tok)[1]["alerts"]
+    nav = req("/navigator-layer", token=tok)[1]
+    with urllib.request.urlopen(f"{BASE}/stream?token={tok}", timeout=5) as s:
+        ev1 = s.readline().decode("utf-8").strip()
+        _ = s.readline()
+        _ = s.readline()
+        req("/api/keys", "POST", token=tok, headers={"X-Forwarded-For": "203.0.113.55"})
+        ev2 = s.readline().decode("utf-8").strip()
+        d2 = json.loads(s.readline().decode("utf-8")[6:])
+        assert ev1 == "event: snapshot" and ev2 == "event: update"
+
+    print(
+        f"SMOKE_ALL_OK samples={len(samples)} matched={matched} "
+        f"alerts={len(alerts)} tactics={len(rep['covered_tactics'])}/15 "
+        f"hit_techs={len(d2['technique_counts'])}/706 nav={len(nav['techniques'])}"
+    )
+
+
+if __name__ == "__main__":
+    main()
