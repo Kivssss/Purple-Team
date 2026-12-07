@@ -84,6 +84,10 @@ class LabIntegrationTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(exported["records"]), 3)
 
+        status, piv = self._req("/api/pivot", "POST", token=admin_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(piv["network"], "internal_net")
+
         status, egress = self._req("/api/webhook", "POST", {"url": "http://example.invalid/hook"}, token=admin_token)
         self.assertEqual(status, 200)
         self.assertTrue(egress["egress_logged"])

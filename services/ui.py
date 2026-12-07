@@ -128,7 +128,10 @@ DASHBOARD_HTML = """<!doctype html>
           <button onclick="callApi('/api/audit/clear', 'POST')">Tamper Audit</button>
         </div>
         <div class="section-label">Collection &amp; Egress</div>
-        <div class="field"><button style="width:100%" onclick="callApi('/api/export')">Export Internal Records</button></div>
+        <div class="btn-grid" style="margin-bottom:8px">
+          <button onclick="callApi('/api/export')">Export Records</button>
+          <button onclick="callApi('/api/pivot', 'POST')">Lateral Pivot</button>
+        </div>
         <div class="field"><input id="hook" value="http://example.invalid/hook"></div>
         <button style="width:100%" onclick="sendHook()">Trigger Outbound Webhook</button>
       </section>
@@ -470,6 +473,7 @@ async function runPlaybook() {
   await simUnauthAdmin();
   await simBruteLock();
   await fetch("/api/export", {headers: hdr});
+  await fetch("/api/pivot", {method: "POST", headers: hdr});
   await fetch("/api/keys", {method: "POST", headers: hdr});
   await fetch("/api/audit/clear", {method: "POST", headers: hdr});
   await fetch("/api/webhook", {method: "POST", headers: {...hdr, "Content-Type": "application/json"}, body: JSON.stringify({url: "http://example.invalid/playbook"})});

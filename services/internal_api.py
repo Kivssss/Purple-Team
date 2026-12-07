@@ -40,6 +40,10 @@ class InternalApiHandler(JsonHandler):
             log_event("internal-api", "TA0009", "records_queried", count=len(records), target="/records", src_ip=self.client_ip(), severity="medium")
             self.send_json(200, {"records": records})
             return
+        if self.path == "/probe":
+            log_event("internal-api", "TA0008", "lateral_pivot_hit", technique="T1021", target="/probe", src_ip=self.client_ip(), severity="high")
+            self.send_json(200, {"internal_host": "internal-api:8082", "network": "internal_net", "status": "reachable"})
+            return
         self.send_json(404, {"error": "not_found"})
 
 

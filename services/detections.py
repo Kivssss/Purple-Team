@@ -30,6 +30,8 @@ EVENT_TECHNIQUE_MAP = {
     "api_key_created": "T1098.001",
     "audit_tamper_attempt": "T1070",
     "records_queried": "T1213",
+    "lateral_pivot_hit": "T1021",
+    "lateral_pivot": "T1021",
     "internal_export": "T1041",
     "egress_intercepted": "T1071.001",
     "outbound_webhook": "T1071.001",
@@ -129,6 +131,7 @@ def evaluate_alerts(log_path: str) -> list[dict]:
         ("runtime_tmp_deleted", "Runtime File Deletion", "medium", "TA0005"),
         ("runtime_cron_modified", "Runtime Cron Persistence", "high", "TA0003"),
         ("runtime_cred_file_access", "Runtime Credential File Access", "high", "TA0006"),
+        ("lateral_pivot", "Lateral Movement Pivot", "high", "TA0008"),
     ):
         matched = [e for e in events if e.get("event") == event_name]
         if matched:

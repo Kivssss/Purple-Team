@@ -1,8 +1,8 @@
 import base64
 import json
 import os
+import re
 import subprocess
-import sys
 import urllib.error
 import urllib.request
 
@@ -27,6 +27,21 @@ def req(path: str, method: str = "GET", body: dict | None = None, token: str | N
         return exc.code, json.loads(exc.read().decode("utf-8"))
 
 
+def _synth_regex(pat: str) -> str:
+    s = re.sub(r"\(\?[imsx:-]+\)", "", pat)
+    s = s.replace("\\b", "").replace("^", "").replace("$", "")
+    # Pick first alternative inside non-nested groups like (?:a|b|c) or (a|b)
+    for _ in range(3):
+        s = re.sub(r"\((?:\?:)?([^()|]+)\|[^()]+\)", r"\1", s)
+    s = s.replace("\\s+", " ").replace("\\s*", " ").replace("\\s", " ")
+    s = s.replace("\\d+", "123").replace("\\d", "1").replace("\\w+", "abc").replace("\\w", "a")
+    s = s.replace(".*", "x").replace(".+", "x").replace("\\.", ".").replace("\\\\", "\\").replace("\\/", "/")
+    s = re.sub(r"\\([^a-zA-Z0-9])", r"\1", s)
+    s = re.sub(r"\[[^\]]+\][+*?]?", "a", s)
+    s = re.sub(r"[+*?{}()]", "", s)
+    return s.strip() or "test"
+
+
 def _synth_sel(sel: object) -> dict:
     if isinstance(sel, list):
         for item in sel:
@@ -42,8 +57,12 @@ def _synth_sel(sel: object) -> dict:
         mods = [m.lower() for m in parts[1:]]
         vals = v if isinstance(v, list) else [v]
         if "re" in mods:
-            continue
-        if "cidr" in mods:
+            cand = _synth_regex(str(vals[0]))
+            if re.search(str(vals[0]), cand, re.I):
+                ev[field] = cand
+            else:
+                ev[field] = str(vals[0])
+        elif "cidr" in mods:
             ev[field] = str(vals[0]).split("/")[0]
         elif "base64" in mods or "base64offset" in mods:
             ev[field] = base64.b64encode(str(vals[0]).encode("utf-8")).decode("ascii")
@@ -68,12 +87,12 @@ def main() -> None:
     tok = admin["access_token"]
 
     assert req("/api/export", token=tok)[0] == 200
+    assert req("/api/pivot", "POST", token=tok)[0] == 200
     assert req("/api/webhook", "POST", {"url": "http://example.invalid/smoke"}, token=tok)[0] == 200
     assert req("/api/keys", "POST", token=tok)[0] == 201
     assert req("/api/audit/clear", "POST", token=tok)[0] == 403
     assert req("/api/unlock", "POST", {"username": "probe"}, token=tok)[0] == 200
 
-    # Trigger container runtime telemetry inside web (if Docker CLI is available)
     try:
         subprocess.run(
             ["docker", "compose", "exec", "-T", "web", "sh", "-c", "cat /etc/passwd >/dev/null; sleep 0.15"],
@@ -95,6 +114,8 @@ def main() -> None:
         pos = cond.split(" and not ", 1)[0].strip() if " and not " in cond else cond
         ev = {}
         for sname, sel in r["selections"].items():
+            if sname.startswith("filter"):
+                continue
             if sname in pos or "1 of" in pos or "all of" in pos or not cond:
                 ev.update(_synth_sel(sel))
                 if "1 of" in pos:

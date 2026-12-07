@@ -292,6 +292,17 @@ class WebHandler(JsonHandler):
             self.send_json(status, data)
             return
 
+        if self.path == "/api/pivot":
+            claims = self._auth_claims()
+            if not claims:
+                self.send_json(401, {"error": "unauthorized"})
+                return
+            internal_url = os.environ.get("INTERNAL_API_URL", "http://127.0.0.1:8082")
+            status, data = _get_json(f"{internal_url}/probe")
+            log_event("web", "TA0008", "lateral_pivot", user=claims.get("sub"), target="internal-api:8082/probe", src_ip=self.client_ip(), severity="high")
+            self.send_json(status, data)
+            return
+
         if self.path == "/api/audit/clear":
             claims = self._auth_claims()
             actor = claims.get("sub") if claims else "anonymous"
