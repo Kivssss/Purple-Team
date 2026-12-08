@@ -23,7 +23,9 @@ DASHBOARD_HTML = """<!doctype html>
   .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
-  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 18px; max-width: 1400px; margin: 20px auto; padding: 0 20px 32px; }
+  .layout { display: grid; grid-template-columns: 310px 1fr; gap: 18px; max-width: 1720px; margin: 20px auto; padding: 0 20px 32px; }
+  .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1180px) { .split-2 { grid-template-columns: 1fr; } }
   @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
   .stack { display: flex; flex-direction: column; gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
@@ -74,8 +76,8 @@ DASHBOARD_HTML = """<!doctype html>
   .tech-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 700; }
   .tech.hit .tech-top { color: var(--green); }
   .tech-name { margin-top: 3px; font-weight: 600; line-height: 1.3; }
-  .feed { max-height: 240px; overflow: auto; background: #050914; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  .feed-line { display: grid; grid-template-columns: 102px 62px 58px 150px 1fr 112px 60px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid #131c2e; }
+  .feed { max-height: 480px; overflow: auto; background: #050914; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .feed-line { display: grid; grid-template-columns: 96px 56px 56px 130px minmax(90px, 1fr) 104px 58px; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid #131c2e; min-width: 580px; }
   .feed-head { font-weight: 700; color: var(--muted); font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 4px; }
   .feed-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .svc { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; text-align: center; }
@@ -176,39 +178,41 @@ DASHBOARD_HTML = """<!doctype html>
         <div id="liveAlerts" class="alerts-list"><div class="muted">Sign in as admin to stream Docker alerts.</div></div>
       </section>
 
-      <section class="card">
-        <div class="card-head">
-          <h2 class="card-title">MITRE ATT&amp;CK Enterprise Matrix</h2>
-          <span id="techSummary" class="muted">15 Tactics &middot; 706 Techniques &amp; Sub-Techniques</span>
-        </div>
-        <div id="matrix" class="matrix"><div class="muted">Sign in as admin to load matrix.</div></div>
-        <div class="tech-toolbar">
-          <input id="techSearch" placeholder="Search 706 techniques (e.g. T1110, Phishing, Token)..." oninput="renderTechniques()">
-          <button id="btnAll" class="active" onclick="setFilter('all')">All</button>
-          <button id="btnHit" onclick="setFilter('hit')">Live Hit</button>
-          <button id="btnFully" onclick="setFilter('fully')">Fully Covered (346)</button>
-          <button id="btnSigma" onclick="setFilter('sigma')">All Rules (474)</button>
-          <button id="btnSubs" class="active" onclick="toggleSubs()">Include Subs</button>
-          <button onclick="selectTactic('')">Clear Tactic</button>
-        </div>
-        <div id="techGrid" class="tech-grid"><div class="muted">Sign in as admin to load all 706 techniques.</div></div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2 class="card-title">Live Docker Event Stream</h2>
-          <div class="row" style="margin:0">
-            <select id="sevFilter" onchange="renderFeed()" style="background:#0b1120;color:#e2e8f0;border:1px solid #263248;border-radius:6px;padding:4px 8px;font-size:12px">
-              <option value="">All Sev</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
-            </select>
-            <select id="svcFilter" onchange="renderFeed()" style="background:#0b1120;color:#e2e8f0;border:1px solid #263248;border-radius:6px;padding:4px 8px;font-size:12px">
-              <option value="">All Services</option><option value="web">web</option><option value="idp">idp</option><option value="internal-api">internal-api</option><option value="egress-proxy">egress-proxy</option><option value="runtime-watcher">runtime-watcher</option><option value="sigma-ingest">sigma-ingest</option>
-            </select>
-            <button id="pauseBtn" onclick="togglePause()">Pause</button>
+      <div class="split-2">
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">MITRE ATT&amp;CK Enterprise Matrix</h2>
+            <span id="techSummary" class="muted">15 Tactics &middot; 706 Techniques &amp; Sub-Techniques</span>
           </div>
-        </div>
-        <div id="liveFeed" class="feed"><div class="muted">Waiting for events...</div></div>
-      </section>
+          <div id="matrix" class="matrix"><div class="muted">Sign in as admin to load matrix.</div></div>
+          <div class="tech-toolbar">
+            <input id="techSearch" placeholder="Search 706 techniques (e.g. T1110, Phishing, Token)..." oninput="renderTechniques()">
+            <button id="btnAll" class="active" onclick="setFilter('all')">All</button>
+            <button id="btnHit" onclick="setFilter('hit')">Live Hit</button>
+            <button id="btnFully" onclick="setFilter('fully')">Fully Covered (346)</button>
+            <button id="btnSigma" onclick="setFilter('sigma')">All Rules (474)</button>
+            <button id="btnSubs" class="active" onclick="toggleSubs()">Include Subs</button>
+            <button onclick="selectTactic('')">Clear Tactic</button>
+          </div>
+          <div id="techGrid" class="tech-grid"><div class="muted">Sign in as admin to load all 706 techniques.</div></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Live Docker Event Stream</h2>
+            <div class="row" style="margin:0">
+              <select id="sevFilter" onchange="renderFeed()" style="background:#0b1120;color:#e2e8f0;border:1px solid #263248;border-radius:6px;padding:4px 8px;font-size:12px">
+                <option value="">All Sev</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+              </select>
+              <select id="svcFilter" onchange="renderFeed()" style="background:#0b1120;color:#e2e8f0;border:1px solid #263248;border-radius:6px;padding:4px 8px;font-size:12px">
+                <option value="">All Services</option><option value="web">web</option><option value="idp">idp</option><option value="internal-api">internal-api</option><option value="egress-proxy">egress-proxy</option><option value="runtime-watcher">runtime-watcher</option><option value="sigma-ingest">sigma-ingest</option>
+              </select>
+              <button id="pauseBtn" onclick="togglePause()">Pause</button>
+            </div>
+          </div>
+          <div id="liveFeed" class="feed"><div class="muted">Waiting for events...</div></div>
+        </section>
+      </div>
 
       <section class="card">
         <div class="card-head"><h2 class="card-title">API Response Inspector</h2></div>
