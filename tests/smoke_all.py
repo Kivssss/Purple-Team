@@ -32,6 +32,10 @@ def req(path: str, method: str = "GET", body: dict | None = None, token: str | N
 
 
 def _synth_regex(pat: str) -> str:
+    if "Users" in pat and "Documents" in pat:
+        return "C:\\Users\\user\\Documents\\"
+    if "{2,}" in pat and "\\." in pat:
+        return "example.com"
     s = re.sub(r"\(\?[imsx:-]+\)", "", pat)
     s = s.replace("\\b", "").replace("^", "").replace("$", "")
     for _ in range(4):
@@ -55,7 +59,7 @@ def _synth_sel(sel: object) -> dict:
         return {}
     if not isinstance(sel, dict):
         return {}
-    ev = {}
+    parts_by_field: dict[str, dict[str, str]] = {}
     for k, v in sel.items():
         parts = str(k).split("|")
         field = parts[0]
@@ -63,22 +67,48 @@ def _synth_sel(sel: object) -> dict:
         vals = v if isinstance(v, list) else [v]
         if "re" in mods:
             cand = _synth_regex(str(vals[0]))
-            ev[field] = cand if re.search(str(vals[0]), cand, re.I) else str(vals[0])
+            val = cand if re.search(str(vals[0]), cand, re.I) else str(vals[0])
+            role = "exact"
         elif "cidr" in mods:
-            ev[field] = str(vals[0]).split("/")[0]
+            val = str(vals[0]).split("/")[0]
+            role = "exact"
         elif "base64" in mods or "base64offset" in mods:
-            ev[field] = base64.b64encode(str(vals[0]).encode("utf-8")).decode("ascii")
+            val = base64.b64encode(str(vals[0]).encode("utf-8")).decode("ascii")
+            role = "contains"
         elif "all" in mods:
-            ev[field] = " ".join(str(x) for x in vals)
+            val = " ".join(str(x) for x in vals)
+            role = "contains"
+        elif "startswith" in mods:
+            val = str(vals[0])
+            role = "start"
+        elif "endswith" in mods:
+            val = str(vals[0])
+            role = "end"
+        elif "contains" in mods:
+            val = str(vals[0])
+            role = "contains"
         else:
-            ev[field] = str(vals[0])
+            val = str(vals[0])
+            role = "exact"
+        parts_by_field.setdefault(field, {})[role] = val
+
+    ev = {}
+    for field, roles in parts_by_field.items():
+        if "exact" in roles and len(roles) == 1:
+            ev[field] = roles["exact"]
+        else:
+            ev[field] = f"{roles.get('start', '')}{roles.get('contains', '')}{roles.get('end', '')}" or roles.get("exact", "")
     return ev
 
 
 def _merge_ev(dst: dict, src: dict) -> None:
     for k, v in src.items():
         if k in dst and dst[k] != v and not k.lower().endswith("id"):
-            dst[k] = f"{dst[k]} {v}"
+            # Keep endswith suffixes at the end if src looks like an extension/filename
+            if v.startswith(("\\", ".")) and not dst[k].endswith(v):
+                dst[k] = f"{dst[k]}x{v}"
+            else:
+                dst[k] = f"{dst[k]} {v}"
         else:
             dst[k] = v
 
