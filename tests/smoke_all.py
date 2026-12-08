@@ -77,17 +77,17 @@ def _collect_sel_roles(sel: object, roles_by_field: dict[str, dict[str, str]]) -
             bucket["exact"] = str(vals[0]).split("/")[0]
         elif "base64" in mods or "base64offset" in mods:
             val = base64.b64encode(str(vals[0]).encode("utf-8")).decode("ascii")
-            bucket["contains"] = f"{bucket.get('contains', '')} {val}".strip()
+            bucket["contains"] = f"{bucket['contains']} {val}" if "contains" in bucket else val
         elif "all" in mods:
             val = " ".join(str(x) for x in vals)
-            bucket["contains"] = f"{bucket.get('contains', '')} {val}".strip()
+            bucket["contains"] = f"{bucket['contains']} {val}" if "contains" in bucket else val
         elif "startswith" in mods:
             bucket["start"] = str(vals[0])
         elif "endswith" in mods:
             bucket["end"] = str(vals[0])
         elif "contains" in mods:
             val = str(vals[0])
-            bucket["contains"] = f"{bucket.get('contains', '')} {val}".strip()
+            bucket["contains"] = f"{bucket['contains']} {val}" if "contains" in bucket else val
         else:
             bucket["exact"] = str(vals[0])
 
@@ -98,10 +98,10 @@ def _assemble_ev(roles_by_field: dict[str, dict[str, str]]) -> dict:
         if "exact" in roles and len(roles) == 1:
             ev[field] = roles["exact"]
         else:
-            mid = roles.get("contains", "")
+            mid = " ".join(x for x in (roles.get("contains", ""), roles.get("exact", "")) if x)
             end = roles.get("end", "")
             sep = "x" if (mid and end and end.startswith(("\\", ".")) and not mid.endswith(end)) else ""
-            ev[field] = f"{roles.get('start', '')}{mid}{sep}{end}" or roles.get("exact", "")
+            ev[field] = f"{roles.get('start', '')}{mid}{sep}{end}"
     return ev
 
 
