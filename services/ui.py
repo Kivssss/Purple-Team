@@ -153,7 +153,9 @@ DASHBOARD_HTML = """<!doctype html>
           <button onclick="downloadNavigator()">Navigator JSON</button>
           <button onclick="callApi('/report')">Exercise Report</button>
           <button onclick="callApi('/api/unlock', 'POST')">Unlock Users</button>
-          <button class="danger" style="grid-column:span 2" onclick="callApi('/reset', 'POST')">Reset Logs</button>
+          <button onclick="clearGreenUi()">Clear Green UI</button>
+          <button onclick="restoreHits()">Restore Hits</button>
+          <button class="danger" style="grid-column:span 2" onclick="resetLogs()">Reset Logs</button>
         </div>
       </section>
     </aside>
@@ -222,6 +224,8 @@ let streamPaused = false;
 let catalog = null;
 let lastCoverage = [];
 let techCounts = {};
+let baselineTechs = {};
+let baselineTactics = {};
 let selectedTactic = "";
 let filterMode = "all";
 let includeSubs = true;
@@ -290,24 +294,29 @@ function renderAlerts(alerts) {
 function renderCoverage(tactics) {
   if (!tactics || !tactics.length) return;
   lastCoverage = tactics;
-  const hit = tactics.filter(t => t.covered).length;
-  kpiTactics.textContent = `${hit} / ${tactics.length}`;
-  matrix.innerHTML = tactics.map(t =>
-    `<button class="tile ${t.covered ? "hit" : ""} ${selectedTactic === t.id ? "selected" : ""}" onclick="selectTactic('${esc(t.id)}')">` +
-    `<div class="tile-id">${esc(t.id)}</div><div class="tile-name" title="${esc(t.name)}">${esc(t.name)}</div><div class="tile-cnt">${esc(t.count)} events</div></button>`
+  const eff = tactics.map(t => {
+    const cnt = Math.max(0, (t.count || 0) - (baselineTactics[t.id] || 0));
+    return {...t, effCount: cnt, effCovered: cnt > 0};
+  });
+  const hit = eff.filter(t => t.effCovered).length;
+  kpiTactics.textContent = `${hit} / ${eff.length}`;
+  matrix.innerHTML = eff.map(t =>
+    `<button class="tile ${t.effCovered ? "hit" : ""} ${selectedTactic === t.id ? "selected" : ""}" onclick="selectTactic('${esc(t.id)}')">` +
+    `<div class="tile-id">${esc(t.id)}</div><div class="tile-name" title="${esc(t.name)}">${esc(t.name)}</div><div class="tile-cnt">${esc(t.effCount)} events</div></button>`
   ).join("");
 }
 
 function renderTechniques() {
   if (!catalog) return;
   const q = techSearch.value.trim().toLowerCase();
-  const totalHit = catalog.techniques.filter(t => (techCounts[t.id] || 0) > 0).length;
+  const effCount = tid => Math.max(0, (techCounts[tid] || 0) - (baselineTechs[tid] || 0));
+  const totalHit = catalog.techniques.filter(t => effCount(t.id) > 0).length;
   kpiTechs.textContent = `${totalHit} / ${catalog.techniques.length}`;
 
   const filtered = catalog.techniques.filter(t => {
     if (!includeSubs && t.sub) return false;
     if (selectedTactic && !t.tactics.includes(selectedTactic)) return false;
-    if (filterMode === "hit" && !(techCounts[t.id] > 0)) return false;
+    if (filterMode === "hit" && !(effCount(t.id) > 0)) return false;
     if (filterMode === "fully" && !t.matekk_fully_covered) return false;
     if (filterMode === "sigma" && !(t.matekk_rules > 0)) return false;
     if (q && !t.id.toLowerCase().includes(q) && !t.name.toLowerCase().includes(q)) return false;
@@ -320,12 +329,35 @@ function renderTechniques() {
     return;
   }
   techGrid.innerHTML = filtered.map(t => {
-    const cnt = techCounts[t.id] || 0;
+    const cnt = effCount(t.id);
     const sigma = t.matekk_rules ? ` · ${t.matekk_rules}r` : "";
     return `<div class="tech ${cnt > 0 ? "hit" : ""}">` +
       `<div class="tech-top"><span>${esc(t.id)}</span><span>${cnt > 0 ? cnt + " hit" : esc(t.tactics.join(","))}${sigma}</span></div>` +
       `<div class="tech-name">${esc(t.name)}</div></div>`;
   }).join("");
+}
+
+function clearGreenUi() {
+  baselineTechs = {...techCounts};
+  baselineTactics = {};
+  for (const t of lastCoverage) baselineTactics[t.id] = t.count || 0;
+  renderCoverage(lastCoverage);
+  renderTechniques();
+  out.textContent = "Green UI cleared to baseline (0). New attacks will light up green; click Restore Hits to go back.";
+}
+
+function restoreHits() {
+  baselineTechs = {};
+  baselineTactics = {};
+  renderCoverage(lastCoverage);
+  renderTechniques();
+  out.textContent = "Restored all live/historical hits.";
+}
+
+async function resetLogs() {
+  baselineTechs = {};
+  baselineTactics = {};
+  await callApi("/reset", "POST");
 }
 
 async function loadCatalog() {
