@@ -24,7 +24,8 @@ DASHBOARD_HTML = """<!doctype html>
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
   .layout { display: grid; grid-template-columns: 310px 1fr; gap: 18px; max-width: 1720px; margin: 20px auto; padding: 0 20px 32px; }
-  .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
+  .split-2 > .card { display: flex; flex-direction: column; height: 100%; }
   @media (max-width: 1180px) { .split-2 { grid-template-columns: 1fr; } }
   @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
   .stack { display: flex; flex-direction: column; gap: 16px; }
@@ -76,7 +77,7 @@ DASHBOARD_HTML = """<!doctype html>
   .tech-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 700; }
   .tech.hit .tech-top { color: var(--green); }
   .tech-name { margin-top: 3px; font-weight: 600; line-height: 1.3; }
-  .feed { max-height: 480px; overflow: auto; background: #050914; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .feed { flex: 1; min-height: 480px; max-height: 680px; overflow: auto; background: #050914; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .feed-line { display: grid; grid-template-columns: 96px 56px 56px 130px minmax(90px, 1fr) 104px 58px; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid #131c2e; min-width: 580px; }
   .feed-head { font-weight: 700; color: var(--muted); font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 4px; }
   .feed-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
