@@ -59,7 +59,7 @@ DASHBOARD_HTML = """<!doctype html>
   .sev-medium { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
   .sev-low { background: rgba(34, 197, 94, 0.14); color: #86efac; }
   .matrix { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin-bottom: 12px; }
-  .tile { padding: 9px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; cursor: pointer; text-align: left; }
+  .tile { padding: 9px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; cursor: pointer; text-align: left; transition: background 0.2s ease, border-color 0.2s ease; }
   .tile.hit { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.08); }
   .tile.selected { outline: 2px solid var(--accent); }
   .tile-id { font-size: 11px; font-weight: 700; color: var(--muted); }
@@ -69,7 +69,7 @@ DASHBOARD_HTML = """<!doctype html>
   .tech-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .tech-toolbar input { flex: 1; min-width: 200px; }
   .tech-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; max-height: 360px; overflow: auto; padding-right: 4px; }
-  .tech { padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; }
+  .tech { padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; transition: background 0.2s ease, border-color 0.2s ease; }
   .tech.hit { border-color: rgba(34, 197, 94, 0.65); background: rgba(34, 197, 94, 0.1); }
   .tech-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 700; }
   .tech.hit .tech-top { color: var(--green); }
@@ -416,6 +416,10 @@ function connectStream() {
     const data = JSON.parse(ev.data);
     feedEvents = [];
     techCounts = data.technique_counts || {};
+    if (!Object.keys(techCounts).length) {
+      baselineTechs = {};
+      baselineTactics = {};
+    }
     renderAlerts(data.alerts || []);
     renderCoverage(data.coverage);
     renderTechniques();
