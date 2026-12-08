@@ -71,12 +71,12 @@ DASHBOARD_HTML = """<!doctype html>
   .tile-cnt { font-size: 11px; color: var(--muted); }
   .tech-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .tech-toolbar input { flex: 1; min-width: 200px; }
-  .tech-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; max-height: 360px; overflow: auto; padding-right: 4px; }
-  .tech { padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; transition: background 0.2s ease, border-color 0.2s ease; }
+  .tech-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; max-height: 360px; overflow: auto; padding-right: 4px; }
+  .tech { padding: 4px 7px; border-radius: 5px; border: 1px solid var(--border); background: var(--bg); font-size: 11px; transition: background 0.2s ease, border-color 0.2s ease; }
   .tech.hit { border-color: rgba(34, 197, 94, 0.65); background: rgba(34, 197, 94, 0.1); }
-  .tech-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 700; }
+  .tech-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 10px; color: var(--muted); font-weight: 700; }
   .tech.hit .tech-top { color: var(--green); }
-  .tech-name { margin-top: 3px; font-weight: 600; line-height: 1.3; }
+  .tech-name { margin-top: 2px; font-weight: 600; line-height: 1.2; }
   .feed { flex: 1; min-height: 480px; max-height: 680px; overflow: auto; background: #050914; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .feed-line { display: grid; grid-template-columns: 96px 56px 56px 130px minmax(90px, 1fr) 104px 58px; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid #131c2e; min-width: 580px; }
   .feed-head { font-weight: 700; color: var(--muted); font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 4px; }
