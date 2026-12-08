@@ -36,6 +36,8 @@ def _synth_regex(pat: str) -> str:
         return "C:\\Users\\user\\Documents\\"
     if "{2,}" in pat and "\\." in pat:
         return "example.com"
+    if "chmod" in pat and "+s" in pat:
+        return "chmod +s /tmp/x"
     s = re.sub(r"\(\?[imsx:-]+\)", "", pat)
     s = s.replace("\\b", "").replace("^", "").replace("$", "")
     for _ in range(4):
@@ -51,66 +53,56 @@ def _synth_regex(pat: str) -> str:
     return s.strip() or "test"
 
 
-def _synth_sel(sel: object) -> dict:
+def _collect_sel_roles(sel: object, roles_by_field: dict[str, dict[str, str]]) -> None:
     if isinstance(sel, list):
         for item in sel:
             if isinstance(item, dict):
-                return _synth_sel(item)
-        return {}
+                _collect_sel_roles(item, roles_by_field)
+                return
+        if sel:
+            roles_by_field.setdefault("log", {})["contains"] = str(sel[0])
+        return
     if not isinstance(sel, dict):
-        return {}
-    parts_by_field: dict[str, dict[str, str]] = {}
+        return
     for k, v in sel.items():
         parts = str(k).split("|")
         field = parts[0]
         mods = [m.lower() for m in parts[1:]]
         vals = v if isinstance(v, list) else [v]
+        bucket = roles_by_field.setdefault(field, {})
         if "re" in mods:
             cand = _synth_regex(str(vals[0]))
-            val = cand if re.search(str(vals[0]), cand, re.I) else str(vals[0])
-            role = "exact"
+            bucket["exact"] = cand if re.search(str(vals[0]), cand, re.I) else str(vals[0])
         elif "cidr" in mods:
-            val = str(vals[0]).split("/")[0]
-            role = "exact"
+            bucket["exact"] = str(vals[0]).split("/")[0]
         elif "base64" in mods or "base64offset" in mods:
             val = base64.b64encode(str(vals[0]).encode("utf-8")).decode("ascii")
-            role = "contains"
+            bucket["contains"] = f"{bucket.get('contains', '')} {val}".strip()
         elif "all" in mods:
             val = " ".join(str(x) for x in vals)
-            role = "contains"
+            bucket["contains"] = f"{bucket.get('contains', '')} {val}".strip()
         elif "startswith" in mods:
-            val = str(vals[0])
-            role = "start"
+            bucket["start"] = str(vals[0])
         elif "endswith" in mods:
-            val = str(vals[0])
-            role = "end"
+            bucket["end"] = str(vals[0])
         elif "contains" in mods:
             val = str(vals[0])
-            role = "contains"
+            bucket["contains"] = f"{bucket.get('contains', '')} {val}".strip()
         else:
-            val = str(vals[0])
-            role = "exact"
-        parts_by_field.setdefault(field, {})[role] = val
+            bucket["exact"] = str(vals[0])
 
+
+def _assemble_ev(roles_by_field: dict[str, dict[str, str]]) -> dict:
     ev = {}
-    for field, roles in parts_by_field.items():
+    for field, roles in roles_by_field.items():
         if "exact" in roles and len(roles) == 1:
             ev[field] = roles["exact"]
         else:
-            ev[field] = f"{roles.get('start', '')}{roles.get('contains', '')}{roles.get('end', '')}" or roles.get("exact", "")
+            mid = roles.get("contains", "")
+            end = roles.get("end", "")
+            sep = "x" if (mid and end and end.startswith(("\\", ".")) and not mid.endswith(end)) else ""
+            ev[field] = f"{roles.get('start', '')}{mid}{sep}{end}" or roles.get("exact", "")
     return ev
-
-
-def _merge_ev(dst: dict, src: dict) -> None:
-    for k, v in src.items():
-        if k in dst and dst[k] != v and not k.lower().endswith("id"):
-            # Keep endswith suffixes at the end if src looks like an extension/filename
-            if v.startswith(("\\", ".")) and not dst[k].endswith(v):
-                dst[k] = f"{dst[k]}x{v}"
-            else:
-                dst[k] = f"{dst[k]} {v}"
-        else:
-            dst[k] = v
 
 
 def _build_samples() -> list[dict]:
@@ -128,14 +120,15 @@ def _build_samples() -> list[dict]:
         for r in rlist:
             cond = r.get("condition", "")
             pos = cond.split(" and not ", 1)[0].strip() if " and not " in cond else cond
-            ev: dict = {}
+            roles_by_field: dict[str, dict[str, str]] = {}
             for sname, sel in r["selections"].items():
                 if sname.startswith("filter"):
                     continue
                 if sname in pos or "1 of" in pos or "all of" in pos or not cond:
-                    _merge_ev(ev, _synth_sel(sel))
+                    _collect_sel_roles(sel, roles_by_field)
                     if "1 of" in pos:
                         break
+            ev = _assemble_ev(roles_by_field)
             if ev and any(h["technique"] == tid for h in sigma_matcher.match_event(ev, limit=100)):
                 chosen = ev
                 break

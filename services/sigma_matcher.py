@@ -52,7 +52,10 @@ def _match_value(actual: str, pattern: object, mods: list[str]) -> bool:
 
 def _match_selection(event: dict, sel: object) -> bool:
     if isinstance(sel, list):
-        return any(_match_selection(event, item) for item in sel if isinstance(item, dict))
+        if any(isinstance(item, dict) for item in sel):
+            return any(_match_selection(event, item) for item in sel if isinstance(item, dict))
+        haystack = " ".join(str(v).lower() for v in event.values() if v is not None)
+        return any(str(kw).lower() in haystack for kw in sel)
     if not isinstance(sel, dict):
         return False
     lower_ev = {str(k).lower(): str(v) for k, v in event.items() if v is not None}
