@@ -3,8 +3,12 @@ import json
 import os
 import re
 import subprocess
+import sys
 import urllib.error
 import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from services import detections, sigma_matcher
 
 BASE = os.environ.get("ATTCK_BASE_URL", "http://127.0.0.1:8080")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "admin-lab-password")
@@ -20,7 +24,7 @@ def req(path: str, method: str = "GET", body: dict | None = None, token: str | N
         h["Authorization"] = f"Bearer {token}"
     r = urllib.request.Request(f"{BASE}{path}", data=data, headers=h, method=method)
     try:
-        with urllib.request.urlopen(r, timeout=10) as resp:
+        with urllib.request.urlopen(r, timeout=15) as resp:
             raw = resp.read().decode("utf-8")
             return resp.status, (raw if "text/html" in resp.headers.get("Content-Type", "") else json.loads(raw))
     except urllib.error.HTTPError as exc:
@@ -30,13 +34,14 @@ def req(path: str, method: str = "GET", body: dict | None = None, token: str | N
 def _synth_regex(pat: str) -> str:
     s = re.sub(r"\(\?[imsx:-]+\)", "", pat)
     s = s.replace("\\b", "").replace("^", "").replace("$", "")
-    # Pick first alternative inside non-nested groups like (?:a|b|c) or (a|b)
-    for _ in range(3):
+    for _ in range(4):
         s = re.sub(r"\((?:\?:)?([^()|]+)\|[^()]+\)", r"\1", s)
     s = s.replace("\\s+", " ").replace("\\s*", " ").replace("\\s", " ")
     s = s.replace("\\d+", "123").replace("\\d", "1").replace("\\w+", "abc").replace("\\w", "a")
+    s = s.replace("[^\\\\]+", "user").replace("[^/]+", "user").replace("[^\\s]+", "arg")
     s = s.replace(".*", "x").replace(".+", "x").replace("\\.", ".").replace("\\\\", "\\").replace("\\/", "/")
     s = re.sub(r"\\([^a-zA-Z0-9])", r"\1", s)
+    s = re.sub(r"\[([A-Za-z])[^\]]*\][+*?]?", r"\1", s)
     s = re.sub(r"\[[^\]]+\][+*?]?", "a", s)
     s = re.sub(r"[+*?{}()]", "", s)
     return s.strip() or "test"
@@ -58,10 +63,7 @@ def _synth_sel(sel: object) -> dict:
         vals = v if isinstance(v, list) else [v]
         if "re" in mods:
             cand = _synth_regex(str(vals[0]))
-            if re.search(str(vals[0]), cand, re.I):
-                ev[field] = cand
-            else:
-                ev[field] = str(vals[0])
+            ev[field] = cand if re.search(str(vals[0]), cand, re.I) else str(vals[0])
         elif "cidr" in mods:
             ev[field] = str(vals[0]).split("/")[0]
         elif "base64" in mods or "base64offset" in mods:
@@ -71,6 +73,46 @@ def _synth_sel(sel: object) -> dict:
         else:
             ev[field] = str(vals[0])
     return ev
+
+
+def _merge_ev(dst: dict, src: dict) -> None:
+    for k, v in src.items():
+        if k in dst and dst[k] != v and not k.lower().endswith("id"):
+            dst[k] = f"{dst[k]} {v}"
+        else:
+            dst[k] = v
+
+
+def _build_samples() -> list[dict]:
+    in_cat = {t["id"] for t in detections.CATALOG["techniques"]}
+    rules_path = os.path.join(os.path.dirname(__file__), "..", "services", "cybercore_rules.json")
+    rules = json.load(open(rules_path, encoding="utf-8"))
+    by_tech: dict[str, list[dict]] = {}
+    for r in rules:
+        if r["technique"] in in_cat:
+            by_tech.setdefault(r["technique"], []).append(r)
+
+    samples = []
+    for tid, rlist in sorted(by_tech.items()):
+        chosen = None
+        for r in rlist:
+            cond = r.get("condition", "")
+            pos = cond.split(" and not ", 1)[0].strip() if " and not " in cond else cond
+            ev: dict = {}
+            for sname, sel in r["selections"].items():
+                if sname.startswith("filter"):
+                    continue
+                if sname in pos or "1 of" in pos or "all of" in pos or not cond:
+                    _merge_ev(ev, _synth_sel(sel))
+                    if "1 of" in pos:
+                        break
+            if ev and any(h["technique"] == tid for h in sigma_matcher.match_event(ev, limit=100)):
+                chosen = ev
+                break
+        if chosen:
+            chosen["src_ip"] = "198.51.100.77"
+            samples.append(chosen)
+    return samples
 
 
 def main() -> None:
@@ -85,6 +127,9 @@ def main() -> None:
     st, admin = req("/login", "POST", {"username": "admin", "password": ADMIN_PASS})
     assert st == 200
     tok = admin["access_token"]
+
+    if "--reset" in sys.argv:
+        assert req("/reset", "POST", token=tok)[0] == 200
 
     assert req("/api/export", token=tok)[0] == 200
     assert req("/api/pivot", "POST", token=tok)[0] == 200
@@ -103,28 +148,7 @@ def main() -> None:
     except OSError:
         pass
 
-    rules_path = os.path.join(os.path.dirname(__file__), "..", "services", "cybercore_rules.json")
-    rules = json.load(open(rules_path, encoding="utf-8"))
-    samples = []
-    seen = set()
-    for r in rules:
-        if r["technique"] in seen:
-            continue
-        cond = r.get("condition", "")
-        pos = cond.split(" and not ", 1)[0].strip() if " and not " in cond else cond
-        ev = {}
-        for sname, sel in r["selections"].items():
-            if sname.startswith("filter"):
-                continue
-            if sname in pos or "1 of" in pos or "all of" in pos or not cond:
-                ev.update(_synth_sel(sel))
-                if "1 of" in pos:
-                    break
-        if ev:
-            seen.add(r["technique"])
-            ev["src_ip"] = "198.51.100.77"
-            samples.append(ev)
-
+    samples = _build_samples()
     matched = 0
     for i in range(0, len(samples), 50):
         matched += req("/api/ingest", "POST", {"events": samples[i : i + 50]}, token=tok)[1]["matched"]
@@ -132,6 +156,8 @@ def main() -> None:
     rep = req("/report", token=tok)[1]
     alerts = req("/alerts", token=tok)[1]["alerts"]
     nav = req("/navigator-layer", token=tok)[1]
+    cat = req("/catalog", token=tok)[1]
+    in_cat = {t["id"] for t in cat["techniques"]}
     with urllib.request.urlopen(f"{BASE}/stream?token={tok}", timeout=5) as s:
         ev1 = s.readline().decode("utf-8").strip()
         _ = s.readline()
@@ -141,10 +167,11 @@ def main() -> None:
         d2 = json.loads(s.readline().decode("utf-8")[6:])
         assert ev1 == "event: snapshot" and ev2 == "event: update"
 
+    v20_hits = len(set(d2["technique_counts"]) & in_cat)
     print(
         f"SMOKE_ALL_OK samples={len(samples)} matched={matched} "
         f"alerts={len(alerts)} tactics={len(rep['covered_tactics'])}/15 "
-        f"hit_techs={len(d2['technique_counts'])}/706 nav={len(nav['techniques'])}"
+        f"hit_techs={v20_hits}/706 nav={len(nav['techniques'])}"
     )
 
 

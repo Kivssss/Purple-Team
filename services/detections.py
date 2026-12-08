@@ -67,7 +67,7 @@ def load_events(log_path: str, limit: int = 500) -> list[dict]:
 
 def evaluate_alerts(log_path: str) -> list[dict]:
     """Evaluate lightweight detection rules over JSONL telemetry events."""
-    events = load_events(log_path)
+    events = load_events(log_path, limit=5000)
     alerts: list[dict] = []
 
     failed_by_user = Counter(
@@ -167,7 +167,7 @@ def evaluate_alerts(log_path: str) -> list[dict]:
 
 
 def build_coverage(log_path: str) -> list[dict]:
-    counts = Counter(e.get("tactic", "") for e in load_events(log_path))
+    counts = Counter(e.get("tactic", "") for e in load_events(log_path, limit=5000))
     return [
         {"id": tid, "name": name, "count": counts.get(tid, 0), "covered": counts.get(tid, 0) > 0}
         for tid, name in TACTICS
@@ -176,7 +176,7 @@ def build_coverage(log_path: str) -> list[dict]:
 
 def build_technique_counts(log_path: str) -> dict[str, int]:
     counts: Counter[str] = Counter()
-    for e in load_events(log_path):
+    for e in load_events(log_path, limit=5000):
         tech = e.get("technique") or EVENT_TECHNIQUE_MAP.get(e.get("event", ""), "")
         if tech:
             counts[tech] += 1
@@ -184,7 +184,7 @@ def build_technique_counts(log_path: str) -> dict[str, int]:
 
 
 def build_report(log_path: str) -> dict:
-    events = load_events(log_path)
+    events = load_events(log_path, limit=5000)
     alerts = evaluate_alerts(log_path)
     coverage = build_coverage(log_path)
     covered = [c["id"] for c in coverage if c["covered"]]
